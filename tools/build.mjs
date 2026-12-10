@@ -14,9 +14,13 @@ for (const id of ['maqbor', 'abu']) {
   for (const part of ['head', 'body']) IMG[`${id}_${part}`] = dataURL(`assets/img/${file}_${part}.webp`, 'image/webp');
 }
 const SFX = {};
-for (const f of readdirSync(join(root, 'assets/sfx')).sort()) {
-  if (f.endsWith('.mp3')) SFX[f.slice(0, -4)] = dataURL(`assets/sfx/${f}`, 'audio/mpeg');
-}
+// المؤثرات الصوتية اختيارية: إن لم يوجد المجلد يُبنى المشروع بدون أصوات
+const sfxDir = join(root, 'assets/sfx');
+if (existsSync(sfxDir)) {
+  for (const f of readdirSync(sfxDir).sort()) {
+    if (f.endsWith('.mp3')) SFX[f.slice(0, -4)] = dataURL(`assets/sfx/${f}`, 'audio/mpeg');
+  }
+} else console.warn('تنبيه: assets/sfx غير موجود، سيُبنى المشروع بدون مؤثرات صوتية');
 
 const assets = {
   name: 'virtual-assets',
@@ -49,12 +53,17 @@ const fonts = [
 ].join('');
 
 const css = (await esbuild.transform(read('src/styles.css').toString(), { loader: 'css', minify: true })).code;
+// رابط الموقع النهائي (لـ canonical و og:url و og:image). غيّره عبر: SITE_URL=https://example.com npm run build
+const SITE_URL = (process.env.SITE_URL || 'https://example.com').replace(/\/+$/, '');
 const html = read('src/index.html').toString()
   .replace('/*__CSS__*/', () => fonts + css)
-  .replace('/*__JS__*/', () => js);
+  .replace('/*__JS__*/', () => js)
+  .replaceAll('__SITE_URL__', SITE_URL);
 
 mkdirSync(join(root, 'dist'), { recursive: true });
 writeFileSync(join(root, 'dist/index.html'), html);
+// ملفات ثابتة تُنسخ كما هي بجانب index.html (مثل صورة المشاركة og-image.png)
+if (existsSync(join(root, 'public'))) for (const f of readdirSync(join(root, 'public'))) copyFileSync(join(root, 'public', f), join(root, 'dist', f));
 // لا نمسح إعدادات المستخدم إن وُجدت
 if (!existsSync(join(root, 'dist/config.js'))) copyFileSync(join(root, 'src/config.example.js'), join(root, 'dist/config.js'));
 console.log(`dist/index.html ${(html.length / 1024).toFixed(0)} KB`);

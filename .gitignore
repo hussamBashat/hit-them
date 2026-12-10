@@ -9,3 +9,5 @@ songs/
 .env
 .env.*
 *.log
+!assets/sfx/
+!assets/sfx/*.mp3

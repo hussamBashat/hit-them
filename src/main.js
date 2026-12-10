@@ -187,7 +187,8 @@ function openAbout() {
   const cr = CFG.credits || {};
   const link = (o) => (o?.name ? (o.url && /^https?:\/\//i.test(o.url) ? `<a href="${esc(o.url)}" target="_blank" rel="noopener noreferrer">${esc(o.name)}</a>` : esc(o.name)) : '');
   const rows = [['المطوّر', link(cr.developer)], ['مصدر الشخصيات', link(cr.characters)],
-    ['المشروع (مفتوح المصدر)', cr.repo && /^https?:\/\//i.test(cr.repo) ? `<a href="${esc(cr.repo)}" target="_blank" rel="noopener noreferrer">GitHub</a>` : '']].filter((r) => r[1]);
+    ['المشروع (مفتوح المصدر)', cr.repo && /^https?:\/\//i.test(cr.repo) ? `<a href="${esc(cr.repo)}" target="_blank" rel="noopener noreferrer">GitHub</a>` : ''],
+    ['المجتمع', cr.community && /^https?:\/\//i.test(cr.community) ? `<a href="${esc(cr.community)}" target="_blank" rel="noopener noreferrer">مجتمع اللعبة على فيسبوك</a>` : '']].filter((r) => r[1]);
   $('credits').innerHTML = rows.length ? rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('') : '<div><dd class="empty">لم تُضبط بيانات المطوّر بعد (credits في config.js)</dd></div>';
   $('aboutOverlay').hidden = false;
 }
