@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#1d1016">
+<title>اضربهم - لحتى ينالوا حسابهم</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2214%22%20fill%3D%22%231d1016%22/%3E%3Cpath%20d%3D%22M14%2030c0-11%208-18%2019-18%2012%200%2018%208%2018%2017%200%206-3%209-6%2011l-1%208H25l-2-7c-6-1-9-5-9-11z%22%20fill%3D%22%23d7263d%22%20stroke%3D%22%230e0709%22%20stroke-width%3D%223%22%20stroke-linejoin%3D%22round%22/%3E%3Cpath%20d%3D%22M19%2028c1-7%207-11%2014-11%22%20fill%3D%22none%22%20stroke%3D%22%23ff8a96%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22/%3E%3Cpath%20d%3D%22M42%2024c3%200%206%202%206%205s-3%205-7%205%22%20fill%3D%22none%22%20stroke%3D%22%230e0709%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22/%3E%3Crect%20x%3D%2224%22%20y%3D%2248%22%20width%3D%2222%22%20height%3D%228%22%20rx%3D%222%22%20fill%3D%22%23f4e9d2%22%20stroke%3D%22%230e0709%22%20stroke-width%3D%223%22/%3E%3C/svg%3E">
+<meta name="description" content="اضربهم - لحتى ينالوا حسابهم: لعبة نقر وتحدٍّ بين المحافظات">
+<style>/*__CSS__*/</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1 class="brand">اضرب<span>هم</span><small>لحتى ينالوا حسابهم</small></h1>
+    <nav>
+      <button type="button" class="chip" id="soundBtn">🔊</button>
+      <button type="button" class="chip active" data-tab="game">اللعب</button>
+      <button type="button" class="chip" data-tab="stats">الصدارة</button>
+    </nav>
+  </header>
+
+  <main>
+    <section class="screen active" id="screen-game">
+      <div class="player-line"><span>اللاعب: <b id="playerName">—</b></span><span id="cityName">📍 —</span></div>
+      <div class="hud">
+        <div class="stat"><small>ضرباتك</small><strong id="myHits">0</strong></div>
+        <div class="stat"><small>ضربات المدينة</small><strong id="cityHits">0</strong></div>
+        <div class="stat"><small>ضربة / ثانية</small><strong id="cps">0.0</strong></div>
+      </div>
+
+      <div class="arena" id="arena" tabindex="0" role="application" aria-label="اضغط على الشخصية لضربها. مسافة للكمة، Enter لضربة قوية">
+        <div class="wall" aria-hidden="true">
+          <i>190</i><i>180</i><i>170</i><i>160</i><i>150</i><i>140</i><i>130</i><i>120</i>
+        </div>
+        <div class="lamp" aria-hidden="true"></div>
+        <div id="stageHost"></div>
+        <div class="overlay-top">
+          <span class="badge">🦷 <b id="teethCount">0</b></span>
+          <span class="status" id="status" aria-live="polite">جاهز للتحدي 💪</span>
+          <span class="badge" title="مجموع الآثار">🤕 <b id="wreck">0</b></span>
+        </div>
+        <p class="hint">انقر = لكمة · اسحب = كف · اضغط مطوّلاً = ضربة قاضية</p>
+        <div class="boot-error" id="bootError" hidden></div>
+      </div>
+
+      <button type="button" class="revive" id="reviveBtn" hidden>⚰️ انهض يا أبو الفقراء</button>
+      <button type="button" class="curse" id="curseBtn" disabled>
+        <span class="curse-fill" id="curseFill"></span>
+        <span class="curse-label" id="curseLabel">🔥 كرت اللعنة</span>
+      </button>
+      <div class="dock-wrap">
+        <div class="menu" id="menu" hidden>
+          <button type="button" class="action" id="songFileBtn">📂 أغنية من جهازك</button>
+          <button type="button" class="action" id="shareBtn">📤 مشاركة اللعبة</button>
+          <button type="button" class="action" id="aboutBtn">ℹ️ حول اللعبة</button>
+          <button type="button" class="action" id="changePlayerBtn">👤 تغيير اللاعب</button>
+          <input type="file" id="songFile" accept="audio/*" hidden>
+          <p class="songinfo" id="songInfo" aria-live="polite"></p>
+        </div>
+        <div class="dock" role="toolbar" aria-label="الخيارات">
+          <button type="button" class="ic" id="healBtn" title="تنظيف الدماء" aria-label="تنظيف الدماء">🪣</button>
+          <button type="button" class="ic" id="laughBtn" title="اضحك ولاك" aria-label="اضحك ولاك">😂</button>
+          <button type="button" class="ic" id="freezeBtn" title="غرفة التجميد" aria-label="غرفة التجميد">🥶</button>
+          <button type="button" class="ic" id="peeBtn" title="اسقِ القبر" aria-label="اسقِ القبر" hidden>💦</button>
+          <button type="button" class="ic" id="songBtn" title="شغّل أغنية" aria-label="شغّل أغنية">🎵</button>
+          <button type="button" class="ic" id="songStopBtn" title="أوقف الأغنية" aria-label="أوقف الأغنية" hidden>⏹</button>
+          <button type="button" class="ic" id="menuBtn" title="المزيد" aria-label="المزيد" aria-expanded="false">☰</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="screen" id="screen-stats">
+      <p class="conn"><span id="connState"></span><span id="myRank"></span></p>
+      <div class="totals">
+        <div class="stat"><small>كل ضربات سوريا 🇸🇾</small><strong id="totalHits">0</strong></div>
+        <div class="stat"><small>اللاعبين</small><strong id="totalPlayers">0</strong></div>
+        <div class="stat"><small>أسنان طارت</small><strong id="totalTeeth">0</strong></div>
+        <div class="stat"><small>كروت لعنة</small><strong id="totalCurses">0</strong></div>
+      </div>
+      <div class="card"><h2>مين أكل أكتر؟</h2><div class="versus-grid" id="characterBoard"></div></div>
+      <div class="card"><h2>ترتيب المدن</h2><div id="cityBoard"></div></div>
+      <div class="card"><h2>ترتيب اللاعبين</h2><div id="playerBoard"></div></div>
+      <button type="button" class="action" data-tab="game">← العودة للعب</button>
+    </section>
+  </main>
+</div>
+
+<div class="overlay" id="aboutOverlay" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="aboutTitle">
+    <h2 id="aboutTitle">اضربهم <small>لحتى ينالوا حسابهم</small></h2>
+    <dl class="credits" id="credits"></dl>
+    <div class="about-actions">
+      <button type="button" class="action" id="aboutShareBtn">📤 مشاركة</button>
+      <button type="button" class="action" id="aboutCloseBtn">إغلاق</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" hidden></div>
+<div class="overlay" id="setupOverlay" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="setupTitle">
+    <button type="button" class="close" id="closeSetup" aria-label="إغلاق">✕</button>
+    <h2 id="setupTitle">جاهز للتحدي؟ 💥</h2>
+    <label for="nameInput">اسم اللاعب</label>
+    <input id="nameInput" maxlength="18" placeholder="اكتب اسمك هنا..." autocomplete="nickname">
+    <p class="label">اختر مين بدك تضرب</p>
+    <div class="character-options" id="characterOptions"></div>
+    <p class="label">اختر مدينتك</p>
+    <div class="city-grid" id="cityChoices"></div>
+    <button type="button" class="start" id="startBtn">ابدأ اللعبة 🚀</button>
+  </div>
+</div>
+
+<script src="config.js"></script>
+<script>/*__JS__*/</script>
+</body>
+</html>

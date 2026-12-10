@@ -1,0 +1,11 @@
+node_modules/
+dist/
+# إعداداتك الحقيقية لا تُرفع أبداً. المرفوع هو src/config.example.js فقط
+config.js
+!src/config.example.js
+# الأغاني والملفات الخاصة
+songs/
+*.mp3
+.env
+.env.*
+*.log
