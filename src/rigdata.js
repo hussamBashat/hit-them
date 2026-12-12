@@ -26,7 +26,7 @@ export const RIG = {
     },
   },
   abu: {
-    name: 'ابو رقبة', desc: 'جاهز يتلقى الضربات 😂', voiceRate: 1.1, curse: false,
+    name: 'ابو رقبة', desc: 'جاهز يتلقى الضربات 😂', voiceRate: 1.1, curse: false, molokhia: true,
     size: [665, 991],
     head: [32, 0, 496, 457],
     body: [0, 509, 665, 991],

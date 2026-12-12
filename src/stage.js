@@ -19,7 +19,7 @@ const WORDS = {
   body: ['أوف!', 'دبّ!', 'بف!', 'إخخ!'],
 };
 
-export const emptyDamage = () => ({ zones: {}, teethLost: 0, burns: 0, total: 0, body: 0, neck: 0, songs: 0, madPts: 0 });
+export const emptyDamage = () => ({ zones: {}, teethLost: 0, burns: 0, total: 0, body: 0, neck: 0, songs: 0, madPts: 0, mol: 0, molHits: 0, molEaten: 0 });
 const WATER = 0xfff4cf, PEE = 0xfff29a;
 const DEFAULT_SONG = { style: 'tremble', fear: 1, fire: 1, mad: 1, charge: 1 };
 const easeOut = (u) => 1 - (1 - u) ** 3;
@@ -70,7 +70,7 @@ export class Stage {
     this.lastAmb = 0;
     this.song = null;
     this.dead = false; this.rise = 0; this.peeing = false; this.fireOut = 0;
-    this.laughT = 0; this.laughBeat = 0;
+    this.laughT = 0; this.laughBeat = 0; this.eating = false;
     this.freezeOn = false; this.ice = 0; this.iceDrawn = 0; this.coldK = 0; this.chatterIn = 0; this.moanIn = 3;
     this.wet = 0; this.shiverT = 0;
     this.off = { hx: 0, hy: 0, ha: 0, bx: 0, ba: 0 };
@@ -1002,7 +1002,7 @@ export class Stage {
   }
 
   // ───────────────────────── الحالات الجديدة ─────────────────────────
-  busy() { return this.dizzy > 0 || this.fire > 0 || this.laughT > 0; }
+  busy() { return this.dizzy > 0 || this.fire > 0 || this.laughT > 0 || this.eating; }
 
   /** مستوى الجنون: يتراكم بلا سقف مع كل أغنية، ويزيد أثناء الأغنية الحالية */
   get madLevel() {
@@ -1181,6 +1181,83 @@ export class Stage {
         this.puddle();
       },
     });
+  }
+
+  // ── ملوخية أبو رقبة: تشفي جزءاً من الجروح (ليس كلها) ──
+  molokhiaEarned() {
+    this.audio.play('bell', { vol: 0.6, rate: 1.5 });
+    this.floatText('🌿 ربحت ملوخية!', this.app.screen.width / 2, 150, { size: 46, fill: '#8fe3a0' });
+  }
+
+  healSome(k = 0.25) {
+    const d = this.damage;
+    for (const z of Object.keys(d.zones)) d.zones[z] = Math.max(0, Math.floor(d.zones[z] * (1 - k)));
+    for (const f of ['total', 'body', 'neck']) d[f] = Math.max(0, Math.floor((d[f] || 0) * (1 - k)));
+    for (const L of [this.headLayer, this.bodyLayer, this.neckLayer]) L.fade(k * 1.2, k * 2.4);
+    this.faceDirty = true;
+  }
+
+  eatMolokhia() {
+    if (!this.ready || this.dead || this.busy() || this.washing || !this.def.molokhia) return false;
+    this.eating = true;
+    const W = this.app.screen.width, Hh = this.app.screen.height, sc = this.scale || 1;
+    const side = Math.random() < 0.5 ? 1 : -1;
+    const k = clamp(W / 420, 0.9, 1.5);
+    const bowl = new Container();
+    const b = new Graphics();
+    b.ellipse(0, 4, 58, 14).fill(0x2c5a2a).stroke({ width: 4, color: 0x1a0f12 });          // سطح الشوربة
+    b.poly([-58, 4, 58, 4, 40, 50, -40, 50]).fill(0xd9c9a8).stroke({ width: 5, color: 0x1a0f12, join: 'round' });
+    b.ellipse(0, 4, 50, 10).fill(0x3f8a3a);
+    for (let i = 0; i < 9; i++) b.circle(-36 + i * 9, 2 + Math.sin(i * 2.1) * 3, 3.2).fill(0x2a6a2c);
+    bowl.addChild(b);
+    const spoon = new Graphics();
+    spoon.ellipse(0, 0, 13, 9).fill(0xc8ced4).stroke({ width: 3, color: 0x1a0f12 });
+    spoon.circle(0, -1, 6).fill(0x3f8a3a);
+    spoon.rect(-48, -3, 38, 6).fill(0xc8ced4).stroke({ width: 3, color: 0x1a0f12 });
+    bowl.scale.set(k); spoon.scale.set(k);
+    this.frontFx.view.addChild(bowl); this.frontFx.view.addChild(spoon);
+    this.audio.play('whoosh2', { vol: 0.5, rate: 1.1 });
+    const mouthPt = () => this.app.stage.toLocal({ x: this.def.mouth.c[0], y: this.def.mouth.c[1] }, this.headGroup);
+    const S = this.springs;
+    let healed = false;
+    this.setExpression('closed', 'idle', 0.3);
+    this.timers.push({
+      t: 0, dur: 4.2,
+      step: (u) => {
+        const m = mouthPt();
+        const arrive = easeOut(Math.min(1, u / 0.15)), leave = u > 0.9 ? (u - 0.9) / 0.1 : 0;
+        const bx = m.x + side * (70 * k) + side * (1 - arrive) * W * 0.6 + side * leave * W * 0.6, by = Math.min(Hh - 30, m.y + 120 * k);
+        bowl.position.set(bx, by);
+        // الملعقة تروح وتجي بين الصحن والفم 3 مرات
+        const q = clamp((u - 0.15) / 0.7, 0, 1) * 3, cyc = q % 1, going = cyc < 0.5 ? cyc * 2 : 2 - cyc * 2;
+        const active = u > 0.15 && u < 0.85;
+        spoon.visible = active || u <= 0.15;
+        spoon.scale.x = -side * k; spoon.rotation = side * -0.25;
+        spoon.position.set(bx + (m.x - bx) * (active ? going : 0) + side * 10, by - 6 + (m.y + 6 - by + 6) * (active ? going : 0));
+        if (u > 0.15 && u < 0.88) {
+          if (Math.floor(q * 4) !== this._chewPhase) { // كل مضغة
+            this._chewPhase = Math.floor(q * 4);
+            if (cyc > 0.45) { this.audio.chew(); S.hy.kick(90); S.bs.kick(0.12); }
+          }
+          if (cyc > 0.5 && !this.expression.mouth.startsWith('chew')) this.setExpression('closed', 'chew', 0.9);
+        }
+        if (Math.random() < 0.25) this.frontFx.add(this.tex.soft, { x: bx + rand(-30, 30) * k, y: by - 10, vx: rand(-15, 15), vy: rand(-70, -40), life: 1.1, from: 0.25 * sc, to: 0.6 * sc, tint: 0xdff5dd, alpha: 0.35 });
+        if (!healed && u > 0.62) {
+          healed = true;
+          this.healSome(0.25);
+          this.audio.play('bell', { vol: 0.5, rate: 1.3 });
+          this.floatText(pick(['ممممم ملوخية! 😋', 'يا سلاااام! 💚', 'الله الله! 🌿']), W / 2, 130, { size: 50, fill: '#8fe3a0' });
+          this.floatText('شفى شوي 💚', W / 2, 190, { size: 38, fill: '#ffffff' });
+          for (let i = 0; i < 18; i++) this.frontFx.add(this.tex.ring, { x: m.x + rand(-60, 60), y: m.y + rand(-80, 60), vx: rand(-40, 40), vy: rand(-110, -30), life: rand(0.7, 1.2), from: 0.06 * sc, to: 0.3 * sc, tint: 0x7fe38a, alpha: 0.85 });
+        }
+      },
+      done: () => {
+        bowl.destroy({ children: true }); spoon.destroy({ children: true });
+        this.eating = false; this._chewPhase = -1;
+        this.faceDirty = true;
+      },
+    });
+    return true;
   }
 
   puddle() {
@@ -1684,7 +1761,7 @@ export class Stage {
         this.nextBlink = rand(1.8, 4.5);
       }
     }
-    const live = ['fear', 'mad', 'cold', 'laugh'];
+    const live = ['fear', 'mad', 'cold', 'laugh', 'chew'];
     if (live.includes(this.expression.eyes) || live.includes(this.expression.mouth)) this.faceDirty = true;
 
     // تنفّس خفيف

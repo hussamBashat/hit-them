@@ -177,6 +177,21 @@ export class AudioEngine {
     this.play('wipe', { vol: 0.5, rate: 0.7, delay: 0.1 });
   }
 
+  /** مضغة واحدة: خشخشة قصيرة + نقرة منخفضة */
+  chew() {
+    if (!this.enabled || !this.ctx) return;
+    const c = this.ctx, t = c.currentTime;
+    const src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    src.buffer = this.noiseBuf();
+    f.type = 'bandpass'; f.frequency.value = rand(500, 900); f.Q.value = 1.2;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.55, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+    src.connect(f); f.connect(g); g.connect(this.master); src.start(t, Math.random()); src.stop(t + 0.15);
+    const o = c.createOscillator(), og = c.createGain();
+    o.frequency.setValueAtTime(170, t); o.frequency.exponentialRampToValueAtTime(70, t + 0.1);
+    og.gain.setValueAtTime(0.0001, t); og.gain.exponentialRampToValueAtTime(0.25, t + 0.01); og.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+    o.connect(og); og.connect(this.master); o.start(t); o.stop(t + 0.14);
+  }
+
   /** خرير ماء متواصل لمدة محددة */
   stream(sec) {
     if (!this.enabled || !this.ctx) return;

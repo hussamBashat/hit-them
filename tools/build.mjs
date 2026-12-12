@@ -36,7 +36,7 @@ const assets = {
 const out = await esbuild.build({
   entryPoints: [join(root, 'src/main.js')],
   bundle: true, minify: true, format: 'iife', target: ['es2020', 'safari15'],
-  write: false, plugins: [assets], legalComments: 'none', logLevel: 'warning',
+  write: false, plugins: [assets], define: { __APP_VERSION__: JSON.stringify(JSON.parse(read('package.json')).version) }, legalComments: 'none', logLevel: 'warning',
 });
 const js = out.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
 

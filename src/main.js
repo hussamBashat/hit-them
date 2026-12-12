@@ -8,6 +8,8 @@ import { SongPlayer } from './songs.js';
 const PROFILE_KEY = 'darbha_v3_profile';
 const SAVE_PREFIX = 'darbha_v3_save:';
 const CHARGE_PER_HIT = 2.2;
+const MOLO_EVERY = 500; // كل 500 ضربة = ملوخية واحدة لأبو رقبة
+const VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'dev';
 const CFG = window.DARBHA_CONFIG || {};
 
 const $ = (id) => document.getElementById(id);
@@ -42,6 +44,12 @@ const stage = new Stage($('stageHost'), audio, {
       const boost = stage.listening ? 2.4 * (stage.song?.charge ?? 1) : 1;
       save.charge = Math.min(100, save.charge + CHARGE_PER_HIT * boost);
     }
+    // ملوخية أبو رقبة: كل 500 ضربة
+    if (stage.def?.molokhia) {
+      const d = stage.damage;
+      d.molHits = (d.molHits || 0) + 1;
+      if (d.molHits >= MOLO_EVERY) { d.molHits -= MOLO_EVERY; d.mol = (d.mol || 0) + 1; stage.molokhiaEarned(); }
+    }
     // الأسنان تُحتسب في onTooth قبل هذا الاستدعاء
     record({ hits: 1, teeth: pendingTeeth });
     pendingTeeth = 0;
@@ -70,7 +78,7 @@ songs.muted = !profile.sound;
 const slot = (p = profile) => `${SAVE_PREFIX}${playerKey(p)}|${p.character}`;
 const damageData = () => {
   const d = stage.damage;
-  return { zones: d.zones, teethLost: d.teethLost, burns: d.burns, total: d.total, body: d.body, neck: d.neck || 0, songs: d.songs || 0, madPts: d.madPts || 0 };
+  return { zones: d.zones, teethLost: d.teethLost, burns: d.burns, total: d.total, body: d.body, neck: d.neck || 0, songs: d.songs || 0, madPts: d.madPts || 0, mol: d.mol || 0, molHits: d.molHits || 0, molEaten: d.molEaten || 0 };
 };
 
 function record(delta) {
@@ -111,6 +119,11 @@ async function loadCharacter() {
   if (!data) {
     const remote = await backend.loadDamage(profile, profile.character);
     data = { damage: remote || emptyDamage(), charge: 0 };
+  }
+  if (RIG[profile.character]?.molokhia && data.damage.molHits === undefined) {
+    // حفظ قديم: نحسب الملوخية من الضربات السابقة مرة واحدة
+    const past = (data.damage.total || 0) + (data.damage.body || 0) + (data.damage.neck || 0);
+    Object.assign(data.damage, { mol: Math.floor(past / MOLO_EVERY), molHits: past % MOLO_EVERY, molEaten: 0 });
   }
   save = { damage: data.damage, charge: data.charge || 0 };
   songs.setList(CFG.songs, { character: profile.character, city: profile.city });
@@ -190,6 +203,7 @@ function openAbout() {
     ['المشروع (مفتوح المصدر)', cr.repo && /^https?:\/\//i.test(cr.repo) ? `<a href="${esc(cr.repo)}" target="_blank" rel="noopener noreferrer">GitHub</a>` : ''],
     ['المجتمع', cr.community && /^https?:\/\//i.test(cr.community) ? `<a href="${esc(cr.community)}" target="_blank" rel="noopener noreferrer">مجتمع اللعبة على فيسبوك</a>` : '']].filter((r) => r[1]);
   $('credits').innerHTML = rows.length ? rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('') : '<div><dd class="empty">لم تُضبط بيانات المطوّر بعد (credits في config.js)</dd></div>';
+  $('appVersion').textContent = `الإصدار ${VERSION} — إطلاق تجريبي`;
   $('aboutOverlay').hidden = false;
 }
 
@@ -198,7 +212,13 @@ function updateButtons() {
   $('reviveBtn').hidden = !stage.dead;
   $('peeBtn').hidden = !stage.dead;
   $('peeBtn').disabled = !!stage.peeing;
-  $('healBtn').disabled = !alive || !!stage.washing;
+  $('healBtn').disabled = !alive || !!stage.washing || stage.eating;
+  const eb = $('eatBtn'), dm = stage.damage || {};
+  eb.hidden = !stage.def?.molokhia;
+  eb.disabled = !alive || !(dm.mol > 0) || stage.busy() || !!stage.washing;
+  $('eatCount').textContent = fmt(dm.mol || 0);
+  $('eatBar').style.setProperty('--p', `${Math.min(100, ((dm.molHits || 0) / MOLO_EVERY) * 100)}%`);
+  eb.title = eb.ariaLabel = `ملوخية (${fmt(dm.mol || 0)}) — بعد ${fmt(MOLO_EVERY - (dm.molHits || 0))} ضربة بتربح وحدة`;
   $('laughBtn').disabled = !alive || stage.laughT > 0 || stage.fire > 0;
   const fb = $('freezeBtn');
   fb.disabled = !alive || (!stage.freezeOn && stage.fire > 0);
@@ -258,7 +278,7 @@ async function renderStats() {
       <img src="${IMG[`${c.id}_head`] || ''}" alt="">
       <b>${esc(c.name)}</b>
       <strong>${fmt(c.hits)}</strong>
-      <small>🦷 ${fmt(c.teeth)} · 🔥 ${fmt(c.curses)}</small>
+      <small>🦷 ${fmt(c.teeth)}${RIG[c.id]?.curse ? ` · 🔥 ${fmt(c.curses)}` : ''}</small>
     </div>`).join('');
 
   $('playerBoard').innerHTML = players.length
@@ -332,6 +352,13 @@ function bind() {
   $('closeSetup').addEventListener('click', closeSetup);
   $('changePlayerBtn').addEventListener('click', openSetup);
   $('healBtn').addEventListener('click', () => { audio.unlock(); stage.cleanBlood(); setTimeout(scheduleSave, 2600); });
+  $('eatBtn').addEventListener('click', () => {
+    audio.unlock();
+    const d = stage.damage;
+    if (!(d.mol > 0) || !stage.eatMolokhia()) return;
+    d.mol -= 1; d.molEaten = (d.molEaten || 0) + 1;
+    updateUI(); setTimeout(() => { updateUI(); scheduleSave(); }, 4400);
+  });
   $('laughBtn').addEventListener('click', () => { audio.unlock(); stage.startLaugh(5); updateUI(); });
   $('freezeBtn').addEventListener('click', () => { audio.unlock(); stage.toggleFreeze(); updateUI(); });
   $('peeBtn').addEventListener('click', () => { audio.unlock(); stage.pee(); updateUI(); });

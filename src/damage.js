@@ -32,6 +32,16 @@ export class DamageLayer {
     this.drips = []; this.glowLife = 0; this.dirty = true;
   }
 
+  // تخفيف جزئي للكدمات والدم (الشفاء بالملوخية)
+  fade(marksK, bloodK) {
+    for (const [c, k] of [[this.m, marksK], [this.b, bloodK]]) {
+      c.save(); c.setTransform(1, 0, 0, 1, 0, 0);
+      c.globalCompositeOperation = 'destination-out'; c.fillStyle = `rgba(0,0,0,${k})`;
+      c.fillRect(0, 0, this.w, this.h); c.restore();
+    }
+    this.dirty = true;
+  }
+
   cleanBlood() {
     this.b.save(); this.b.setTransform(1, 0, 0, 1, 0, 0); this.b.clearRect(0, 0, this.w, this.h); this.b.restore();
     this.drips = []; this.dirty = true;

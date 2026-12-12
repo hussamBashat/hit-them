@@ -217,6 +217,7 @@ export function drawMouth(ctx, rig, layer, st, t) {
   if (mode === 'grit') h = 30;
   if (mode === 'dizzy') h = 24 + Math.sin(t * 6) * 3;
   if (mode === 'laugh') { h = 30 + Math.sin(t * 5) * 3; w *= 1.22; }
+  if (mode === 'chew') { h = 8 + Math.abs(Math.sin(t * 9)) * 18; w *= 0.92; } // مضغ
   if (mode === 'cold') { h = 11 + Math.abs(Math.sin(t * 36)) * 9; w *= 0.88; }
   if (mode === 'fear') { h = 26 + Math.abs(Math.sin(t * 29)) * 18; w *= 0.8; } // فك يصطك من الرعب
   if (mode === 'mad') { h = 38 + Math.sin(t * 11) * 7; w *= 1.2; }
@@ -263,7 +264,7 @@ export function drawMouth(ctx, rig, layer, st, t) {
   }
   const th = mode === 'grit' ? h * 0.42 : mode === 'idle' ? Math.max(6, h * 0.5) : 13;
   teethRow(ctx, rig, missing, 0, x0 * 0.8, x1 * 0.8, topY, th, 1);
-  if (mode === 'ouch' || mode === 'grit' || mode === 'idle' || mode === 'fear' || mode === 'mad' || mode === 'laugh' || mode === 'cold') {
+  if (mode === 'ouch' || mode === 'grit' || mode === 'idle' || mode === 'fear' || mode === 'mad' || mode === 'laugh' || mode === 'cold' || mode === 'chew') {
     teethRow(ctx, rig, missing, 8, x0 * 0.68, x1 * 0.68, mode === 'grit' ? () => h * 0.38 : botY, th * (mode === 'idle' ? 0.6 : 0.8), -1);
   }
   ctx.restore();
