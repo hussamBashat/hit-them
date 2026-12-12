@@ -4,6 +4,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#1d1016">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="اضربهم">
 <title>اضربهم — حتى ينالوا حسابهم | تحدي المحافظات السورية</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2214%22%20fill%3D%22%231d1016%22/%3E%3Cpath%20d%3D%22M14%2030c0-11%208-18%2019-18%2012%200%2018%208%2018%2017%200%206-3%209-6%2011l-1%208H25l-2-7c-6-1-9-5-9-11z%22%20fill%3D%22%23d7263d%22%20stroke%3D%22%230e0709%22%20stroke-width%3D%223%22%20stroke-linejoin%3D%22round%22/%3E%3Cpath%20d%3D%22M19%2028c1-7%207-11%2014-11%22%20fill%3D%22none%22%20stroke%3D%22%23ff8a96%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22/%3E%3Cpath%20d%3D%22M42%2024c3%200%206%202%206%205s-3%205-7%205%22%20fill%3D%22none%22%20stroke%3D%22%230e0709%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22/%3E%3Crect%20x%3D%2224%22%20y%3D%2248%22%20width%3D%2222%22%20height%3D%228%22%20rx%3D%222%22%20fill%3D%22%23f4e9d2%22%20stroke%3D%22%230e0709%22%20stroke-width%3D%223%22/%3E%3C/svg%3E">
 <meta name="description" content="كل نقرة تذكير بأن ليل الظلم مهما طال لا بد أن ينجلي، وأن يوم الحساب آتٍ لا محالة. شارك محافظتك في هذا التحدي التفاعلي المجاني؛ فالعدالة ذاكرة لا تموت.">
@@ -78,6 +83,8 @@
       <div class="dock-wrap">
         <div class="menu" id="menu" hidden>
           <button type="button" class="action" id="songFileBtn">📂 أغنية من جهازك</button>
+          <button type="button" class="action" id="achBtn">🏆 الإنجازات</button>
+          <button type="button" class="action" id="hapticBtn">📳 الاهتزاز: يعمل</button>
           <button type="button" class="action" id="shareBtn">📤 مشاركة اللعبة</button>
           <button type="button" class="action" id="aboutBtn">ℹ️ حول اللعبة</button>
           <button type="button" class="action" id="changePlayerBtn">👤 تغيير اللاعب</button>
@@ -106,7 +113,16 @@
         <div class="stat"><small>كروت لعنة</small><strong id="totalCurses">0</strong></div>
       </div>
       <div class="card"><h2>مين أكل أكتر؟</h2><div class="versus-grid" id="characterBoard"></div></div>
-      <div class="card"><h2>ترتيب المدن</h2><div id="cityBoard"></div></div>
+      <div class="card">
+        <h2>ترتيب المدن</h2>
+        <div class="seg" role="tablist" aria-label="نوع الترتيب">
+          <button type="button" role="tab" id="segAll" aria-selected="true">الإجمالي</button>
+          <button type="button" role="tab" id="segWeek" aria-selected="false">هذا الأسبوع</button>
+        </div>
+        <p class="note" id="weekNote" hidden></p>
+        <div id="cityBoard"></div>
+        <button type="button" class="action" id="shareRankBtn">📤 شارك ترتيب محافظتي</button>
+      </div>
       <div class="card"><h2>ترتيب اللاعبين</h2><div id="playerBoard"></div></div>
       <button type="button" class="action" data-tab="game">← العودة للعب</button>
     </section>
@@ -122,6 +138,13 @@
       <button type="button" class="action" id="aboutShareBtn">📤 مشاركة</button>
       <button type="button" class="action" id="aboutCloseBtn">إغلاق</button>
     </div>
+  </div>
+</div>
+<div class="overlay" id="achOverlay" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="achTitle">
+    <h2 id="achTitle">🏆 الإنجازات</h2>
+    <ul class="ach-list" id="achList"></ul>
+    <div class="about-actions"><button type="button" class="action" id="achCloseBtn">إغلاق</button></div>
   </div>
 </div>
 <div class="toast" id="toast" role="status" hidden></div>

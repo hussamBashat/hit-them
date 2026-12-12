@@ -4,10 +4,12 @@ import { AudioEngine } from './audio.js';
 import { createBackend, readJSON, writeJSON, playerKey } from './backend.js';
 import { RIG } from './rigdata.js';
 import { SongPlayer } from './songs.js';
+import { ACH, achFor } from './achievements.js';
 
 const PROFILE_KEY = 'darbha_v3_profile';
 const SAVE_PREFIX = 'darbha_v3_save:';
 const CHARGE_PER_HIT = 2.2;
+const GOLD_ODDS = 350; // فرصة الملوخية الذهبية لكل ضربة (≈ مرة كل 350 ضربة)
 const MOLO_EVERY = 500; // كل 500 ضربة = ملوخية واحدة لأبو رقبة
 const VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'dev';
 const CFG = window.DARBHA_CONFIG || {};
@@ -22,6 +24,7 @@ let profile = readJSON(PROFILE_KEY, null) || {
   city: legacy?.city || 'homs',
   character: legacy?.character === 'rockstar' ? 'abu' : 'maqbor',
   sound: legacy?.sound ?? true,
+  haptics: true,
 };
 let draft = { ...profile };
 let save = { damage: emptyDamage(), charge: 0 };
@@ -31,6 +34,8 @@ let hitTimes = [];
 let saveTimer = 0;
 let loadedKey = '';
 let statsToken = 0;
+let statsView = 'all'; // all | week
+let lastStats = null;
 
 const audio = new AudioEngine();
 audio.enabled = profile.sound;
@@ -38,6 +43,7 @@ const backend = createBackend(window.DARBHA_CONFIG);
 
 const stage = new Stage($('stageHost'), audio, {
   onHit: () => {
+    stage.damage.hits = (stage.damage.hits || 0) + 1;
     hitTimes.push(Date.now());
     // كرت اللعنة للمقبور فقط، ويشحن أسرع أثناء الأغنية
     if (stage.def?.curse && stage.fire <= 0) {
@@ -49,6 +55,7 @@ const stage = new Stage($('stageHost'), audio, {
       const d = stage.damage;
       d.molHits = (d.molHits || 0) + 1;
       if (d.molHits >= MOLO_EVERY) { d.molHits -= MOLO_EVERY; d.mol = (d.mol || 0) + 1; stage.molokhiaEarned(); }
+      else if (Math.random() < 1 / GOLD_ODDS) { d.gold = (d.gold || 0) + 1; stage.molokhiaEarned(true); } // ملوخية ذهبية نادرة
     }
     // الأسنان تُحتسب في onTooth قبل هذا الاستدعاء
     record({ hits: 1, teeth: pendingTeeth });
@@ -57,7 +64,7 @@ const stage = new Stage($('stageHost'), audio, {
   onTooth: (n) => { pendingTeeth += n; },
   onDizzy: () => updateUI(),
   onFireEnd: () => { updateUI(); scheduleSave(); },
-  onRevive: () => { updateUI(); },
+  onRevive: () => { unlock('revive'); updateUI(); },
 });
 let pendingTeeth = 0;
 
@@ -78,11 +85,39 @@ songs.muted = !profile.sound;
 const slot = (p = profile) => `${SAVE_PREFIX}${playerKey(p)}|${p.character}`;
 const damageData = () => {
   const d = stage.damage;
-  return { zones: d.zones, teethLost: d.teethLost, burns: d.burns, total: d.total, body: d.body, neck: d.neck || 0, songs: d.songs || 0, madPts: d.madPts || 0, mol: d.mol || 0, molHits: d.molHits || 0, molEaten: d.molEaten || 0 };
+  return { zones: d.zones, teethLost: d.teethLost, burns: d.burns, total: d.total, body: d.body, neck: d.neck || 0, songs: d.songs || 0, madPts: d.madPts || 0, mol: d.mol || 0, molHits: d.molHits || 0, molEaten: d.molEaten || 0, gold: d.gold || 0, goldEaten: d.goldEaten || 0, hits: d.hits || 0, ach: d.ach || [] };
 };
+
+// ───────────── الإنجازات ─────────────
+function unlock(id) {
+  const a = ACH.find((x) => x.id === id);
+  const d = stage.damage;
+  if (!a || !d || (a.chars && !a.chars.includes(profile.character))) return;
+  d.ach ||= [];
+  if (d.ach.includes(id)) return;
+  d.ach.push(id);
+  audio.play('bell', { vol: 0.55, rate: 1.2 });
+  stage.buzz?.([30, 30, 30]);
+  toast(`🏆 إنجاز جديد: ${a.icon} ${a.title}`);
+  scheduleSave();
+}
+function checkAch() {
+  const d = stage.damage;
+  if (!d || !stage.ready) return;
+  for (const a of achFor(profile.character)) if (a.test && !d.ach?.includes(a.id) && a.test(d)) unlock(a.id);
+}
+function openAch() {
+  const d = stage.damage || {}, list = achFor(profile.character), got = new Set(d.ach || []);
+  $('achTitle').textContent = `🏆 الإنجازات (${fmt(list.filter((a) => got.has(a.id)).length)}/${fmt(list.length)})`;
+  $('achList').innerHTML = list.map((a) => `
+    <li class="${got.has(a.id) ? 'done' : ''}"><span class="ico">${got.has(a.id) ? a.icon : '🔒'}</span>
+    <div><b>${esc(a.title)}</b><small>${esc(a.desc)}</small></div></li>`).join('');
+  $('achOverlay').hidden = false;
+}
 
 function record(delta) {
   backend.record(profile, profile.character, delta, damageData());
+  checkAch();
   updateUI();
   scheduleSave();
 }
@@ -120,6 +155,7 @@ async function loadCharacter() {
     const remote = await backend.loadDamage(profile, profile.character);
     data = { damage: remote || emptyDamage(), charge: 0 };
   }
+  if (data.damage.hits === undefined) data.damage.hits = (data.damage.total || 0) + (data.damage.body || 0) + (data.damage.neck || 0);
   if (RIG[profile.character]?.molokhia && data.damage.molHits === undefined) {
     // حفظ قديم: نحسب الملوخية من الضربات السابقة مرة واحدة
     const past = (data.damage.total || 0) + (data.damage.body || 0) + (data.damage.neck || 0);
@@ -213,12 +249,14 @@ function updateButtons() {
   $('peeBtn').hidden = !stage.dead;
   $('peeBtn').disabled = !!stage.peeing;
   $('healBtn').disabled = !alive || !!stage.washing || stage.eating;
-  const eb = $('eatBtn'), dm = stage.damage || {};
+  const eb = $('eatBtn'), dm = stage.damage || {}, haveMol = (dm.mol || 0) + (dm.gold || 0);
   eb.hidden = !stage.def?.molokhia;
-  eb.disabled = !alive || !(dm.mol > 0) || stage.busy() || !!stage.washing;
-  $('eatCount').textContent = fmt(dm.mol || 0);
+  eb.disabled = !alive || !(haveMol > 0) || stage.busy() || !!stage.washing;
+  eb.classList.toggle('gold', (dm.gold || 0) > 0);
+  eb.classList.toggle('hungry', haveMol > 0 && stage.hungry && !eb.disabled);
+  $('eatCount').textContent = fmt(haveMol);
   $('eatBar').style.setProperty('--p', `${Math.min(100, ((dm.molHits || 0) / MOLO_EVERY) * 100)}%`);
-  eb.title = eb.ariaLabel = `ملوخية (${fmt(dm.mol || 0)}) — بعد ${fmt(MOLO_EVERY - (dm.molHits || 0))} ضربة بتربح وحدة`;
+  eb.title = eb.ariaLabel = `ملوخية (${fmt(dm.mol || 0)})${dm.gold ? ` + ذهبية (${fmt(dm.gold)}) ⭐` : ''} — بعد ${fmt(MOLO_EVERY - (dm.molHits || 0))} ضربة بتربح وحدة`;
   $('laughBtn').disabled = !alive || stage.laughT > 0 || stage.fire > 0;
   const fb = $('freezeBtn');
   fb.disabled = !alive || (!stage.freezeOn && stage.fire > 0);
@@ -256,7 +294,18 @@ async function renderStats() {
   }
   if (token !== statsToken) return;
   $('connState').textContent = connectionLabel();
-  const { totals, cities: list, players, me } = data;
+  lastStats = data;
+  const { totals, players, me } = data;
+  const list = statsView === 'week' && data.weekly?.cities?.length ? data.weekly.cities : data.cities;
+  $('segAll').setAttribute('aria-selected', String(statsView === 'all'));
+  $('segWeek').setAttribute('aria-selected', String(statsView === 'week'));
+  const wn = $('weekNote');
+  wn.hidden = statsView !== 'week' || !data.weekly?.week_start;
+  if (!wn.hidden) {
+    const left = Date.parse(`${data.weekly.week_start}T00:00:00Z`) + 7 * 864e5 - Date.now();
+    const days = Math.floor(left / 864e5), hrs = Math.floor((left % 864e5) / 36e5);
+    wn.textContent = left > 0 ? `ينتهي هذا الأسبوع بعد ${fmt(days)} يوم و${fmt(hrs)} ساعة، ثم يبدأ تحدٍّ جديد من الصفر.` : 'بدأ أسبوع جديد، حدّث الصفحة.';
+  }
   $('totalHits').textContent = fmt(totals.hits);
   $('totalPlayers').textContent = fmt(totals.players);
   $('totalTeeth').textContent = fmt(totals.teeth);
@@ -288,6 +337,61 @@ async function renderStats() {
         <span>${fmt(p.hits)} <small>🦷 ${fmt(p.teeth)}</small></span>
       </div>`).join('')
     : '<p class="note">لا توجد نتائج بعد. ابدأ اللعب ليظهر اسمك هنا.</p>';
+}
+
+// صورة ترتيب المحافظة للمشاركة (تُرسم على canvas ولا تحتاج خادماً)
+async function shareRanking() {
+  const data = lastStats;
+  if (!data) return;
+  const week = statsView === 'week' && data.weekly?.cities?.length;
+  const list = week ? data.weekly.cities : data.cities;
+  const idx = list.findIndex((c) => c.id === profile.city);
+  if (idx < 0) return;
+  const mine = list[idx];
+  const W = 1080, H = 1350, cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const c = cv.getContext('2d');
+  try { await Promise.all([document.fonts.load('120px Lalezar'), document.fonts.load('700 40px Cairo')]); } catch { /* الخط الاحتياطي يكفي */ }
+  const bg = c.createLinearGradient(0, 0, W, H); bg.addColorStop(0, '#3a1220'); bg.addColorStop(1, '#0e0709');
+  c.fillStyle = bg; c.fillRect(0, 0, W, H);
+  c.strokeStyle = 'rgba(255,255,255,.03)'; c.lineWidth = 2;
+  for (let x = -H; x < W; x += 26) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x + H, H); c.stroke(); }
+  c.direction = 'rtl'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  const text = (t, y, size, color, fam = 'Cairo', weight = 700) => { c.font = `${weight} ${size}px ${fam}, Tahoma, sans-serif`; c.fillStyle = color; c.fillText(t, W / 2, y); };
+  text('اضربهم', 150, 150, '#f6e9cf', 'Lalezar', 400);
+  text('حتى ينالوا حسابهم', 262, 56, '#ff8a96', 'Lalezar', 400);
+  text(week ? 'ترتيب المحافظات هذا الأسبوع' : 'ترتيب المحافظات', 350, 42, '#c5aaa5');
+  // بطاقة محافظتي
+  c.fillStyle = '#3a1b2a'; c.strokeStyle = '#140a0d'; c.lineWidth = 6;
+  c.beginPath(); c.roundRect(70, 400, W - 140, 400, 34); c.fill(); c.stroke();
+  text(`${mine.flag} ${mine.name}`, 480, 96, '#f6e9cf', 'Lalezar', 400);
+  text(`المركز ${fmt(idx + 1)} من ${fmt(list.length)}`, 620, 120, '#ffd23f', 'Lalezar', 400);
+  text(`${fmt(mine.hits)} ضربة`, 735, 58, '#f6e9cf');
+  // أعلى 5 محافظات
+  const top = list.slice(0, 5), max = Math.max(1, top[0]?.hits || 1);
+  top.forEach((t, i) => {
+    const y = 880 + i * 74, isMine = t.id === profile.city;
+    c.fillStyle = isMine ? '#ffd23f' : '#512639'; c.beginPath(); c.roundRect(80, y - 24, Math.max(40, ((W - 160) * t.hits) / max), 48, 14); c.fill();
+    c.textAlign = 'right'; c.font = '700 34px Cairo, Tahoma, sans-serif'; c.fillStyle = isMine ? '#140a0d' : '#f6e9cf';
+    c.fillText(`${fmt(i + 1)}. ${t.name}`, W - 100, y);
+    c.textAlign = 'left'; c.fillText(fmt(t.hits), 100, y);
+    c.textAlign = 'center';
+  });
+  if (data.me && profile.name) text(`اللاعب \u2068${profile.name}\u2069 — ${fmt(data.me.hits)} ضربة — المركز ${fmt(data.me.rank)}`, 1275, 36, '#c5aaa5');
+  const url = CFG.shareUrl || location.origin;
+  c.direction = 'ltr'; text(url.replace(/^https?:\/\//, ''), 1318, 30, '#8c7580', 'Cairo', 600);
+
+  const blob = await new Promise((r) => cv.toBlob(r, 'image/png'));
+  if (!blob) return toast('تعذر إنشاء الصورة');
+  const file = new File([blob], 'darbha-rank.png', { type: 'image/png' });
+  const msg = `${mine.name} في المركز ${fmt(idx + 1)} من ${fmt(list.length)} في «اضربهم — حتى ينالوا حسابهم». شاركنا الضرب! ${url}`;
+  if (navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file], text: msg, title: 'اضربهم' }); return; } catch (e) { if (e?.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = 'darbha-rank.png'; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 8000);
+  toast('تم حفظ الصورة، شاركها من معرض الصور');
 }
 
 function showTab(tab) {
@@ -330,7 +434,7 @@ async function startGame() {
   }
   audio.unlock();
   persist();
-  profile = { ...draft, name, sound: profile.sound };
+  profile = { ...draft, name, sound: profile.sound, haptics: profile.haptics };
   writeJSON(PROFILE_KEY, profile);
   closeSetup();
   showTab('game');
@@ -350,16 +454,20 @@ function bind() {
   $('startBtn').addEventListener('click', startGame);
   $('nameInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') startGame(); });
   $('closeSetup').addEventListener('click', closeSetup);
+  $('segAll').addEventListener('click', () => { statsView = 'all'; renderStats(); });
+  $('segWeek').addEventListener('click', () => { statsView = 'week'; renderStats(); });
+  $('shareRankBtn').addEventListener('click', () => shareRanking().catch((e) => { console.warn(e); toast('تعذرت المشاركة'); }));
   $('changePlayerBtn').addEventListener('click', openSetup);
-  $('healBtn').addEventListener('click', () => { audio.unlock(); stage.cleanBlood(); setTimeout(scheduleSave, 2600); });
+  $('healBtn').addEventListener('click', () => { audio.unlock(); stage.cleanBlood(); unlock('bucket'); setTimeout(scheduleSave, 2600); });
   $('eatBtn').addEventListener('click', () => {
     audio.unlock();
     const d = stage.damage;
-    if (!(d.mol > 0) || !stage.eatMolokhia()) return;
-    d.mol -= 1; d.molEaten = (d.molEaten || 0) + 1;
-    updateUI(); setTimeout(() => { updateUI(); scheduleSave(); }, 4400);
+    const gold = (d.gold || 0) > 0;
+    if (!(gold || d.mol > 0) || !stage.eatMolokhia(gold)) return;
+    if (gold) { d.gold -= 1; d.goldEaten = (d.goldEaten || 0) + 1; } else { d.mol -= 1; d.molEaten = (d.molEaten || 0) + 1; }
+    updateUI(); setTimeout(() => { checkAch(); updateUI(); scheduleSave(); }, 4400);
   });
-  $('laughBtn').addEventListener('click', () => { audio.unlock(); stage.startLaugh(5); updateUI(); });
+  $('laughBtn').addEventListener('click', () => { audio.unlock(); stage.startLaugh(5); unlock('laugh'); updateUI(); });
   $('freezeBtn').addEventListener('click', () => { audio.unlock(); stage.toggleFreeze(); updateUI(); });
   $('peeBtn').addEventListener('click', () => { audio.unlock(); stage.pee(); updateUI(); });
   $('reviveBtn').addEventListener('click', () => { audio.unlock(); if (stage.revive()) updateUI(); });
@@ -373,6 +481,13 @@ function bind() {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setMenu(false); });
   $('changePlayerBtn').addEventListener('click', () => setMenu(false));
   $('shareBtn').addEventListener('click', () => { setMenu(false); shareGame(); });
+  $('achBtn').addEventListener('click', () => { setMenu(false); openAch(); });
+  $('achCloseBtn').addEventListener('click', () => { $('achOverlay').hidden = true; });
+  const hb = $('hapticBtn');
+  hb.hidden = !('vibrate' in navigator);
+  const showHaptics = () => { hb.textContent = profile.haptics !== false ? '📳 الاهتزاز: يعمل' : '📴 الاهتزاز: متوقف'; stage.haptics = profile.haptics !== false; };
+  hb.addEventListener('click', () => { profile.haptics = profile.haptics === false; writeJSON(PROFILE_KEY, profile); showHaptics(); if (stage.haptics) navigator.vibrate?.(40); });
+  showHaptics();
   $('aboutShareBtn').addEventListener('click', shareGame);
   $('aboutBtn').addEventListener('click', () => { setMenu(false); openAbout(); });
   $('aboutCloseBtn').addEventListener('click', () => { $('aboutOverlay').hidden = true; });
@@ -430,12 +545,19 @@ function bind() {
     if (stage.listening && stage.def.curse && !stage.dead && stage.fire <= 0 && save.charge < 100) {
       save.charge = Math.min(100, save.charge + 0.2 * 3 * (stage.song?.charge ?? 1) * (0.5 + stage.fearLevel));
     }
+    if (stage.ice >= 0.95) unlock('freeze');
     updateButtons();
     if (s) updateSongUI();
   }, 200);
   setInterval(() => {
     if (document.visibilityState === 'visible' && $('screen-stats').classList.contains('active')) renderStats();
   }, Math.max(15, Number(CFG.sync?.dashboardSeconds) || 45) * 1000);
+}
+
+// تثبيت اللعبة وعملها بدون إنترنت (يتطلب https أو localhost)
+function registerWorker() {
+  if (!('serviceWorker' in navigator) || !window.isSecureContext) return;
+  navigator.serviceWorker.register('sw.js').catch((e) => console.warn('تعذر تسجيل خدمة العمل:', e.message));
 }
 
 async function init() {
@@ -462,6 +584,7 @@ async function init() {
     if ($('screen-stats').classList.contains('active')) renderStats();
   });
   window.__darbha = { stage, backend };
+  registerWorker();
 }
 
 init().catch((e) => {

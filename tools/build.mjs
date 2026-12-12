@@ -63,7 +63,14 @@ const html = read('src/index.html').toString()
 mkdirSync(join(root, 'dist'), { recursive: true });
 writeFileSync(join(root, 'dist/index.html'), html);
 // ملفات ثابتة تُنسخ كما هي بجانب index.html (مثل صورة المشاركة og-image.png)
-if (existsSync(join(root, 'public'))) for (const f of readdirSync(join(root, 'public'))) copyFileSync(join(root, 'public', f), join(root, 'dist', f));
+if (existsSync(join(root, 'public'))) {
+  const VERSION = JSON.parse(read('package.json')).version;
+  for (const f of readdirSync(join(root, 'public'))) {
+    if (/\.(txt|xml|js|webmanifest)$/.test(f)) { // ملفات نصية: نعوّض رابط الموقع ورقم الإصدار
+      writeFileSync(join(root, 'dist', f), readFileSync(join(root, 'public', f), 'utf8').replaceAll('__SITE_URL__', SITE_URL).replaceAll('__APP_VERSION__', VERSION));
+    } else copyFileSync(join(root, 'public', f), join(root, 'dist', f));
+  }
+}
 // لا نمسح إعدادات المستخدم إن وُجدت
 if (!existsSync(join(root, 'dist/config.js'))) copyFileSync(join(root, 'src/config.example.js'), join(root, 'dist/config.js'));
 console.log(`dist/index.html ${(html.length / 1024).toFixed(0)} KB`);

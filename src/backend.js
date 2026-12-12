@@ -21,6 +21,13 @@ const defaultCharacters = () => Object.entries(RIG).map(([id, r]) => ({ id, name
 const uuid = () => crypto.randomUUID?.() ?? '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) =>
   (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16));
 
+/** بداية الأسبوع الحالي (الاثنين 00:00 UTC) بصيغة YYYY-MM-DD، مطابقة لـ date_trunc('week') في القاعدة */
+export function weekStart(now = new Date()) {
+  const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  return d.toISOString().slice(0, 10);
+}
+
 // ───────────────────────── الوضع المحلي ─────────────────────────
 class LocalBackend {
   constructor() {
@@ -50,7 +57,16 @@ class LocalBackend {
     const c = (this.data.characters[character] ??= { hits: 0, teeth: 0, curses: 0 });
     for (const f of ['hits', 'teeth', 'curses']) { p[f] += delta[f] || 0; c[f] += delta[f] || 0; }
     this.data.cities[player.city] = (this.data.cities[player.city] || 0) + (delta.hits || 0);
+    const w = this.week();
+    w.cities[player.city] = (w.cities[player.city] || 0) + (delta.hits || 0);
     writeJSON(LOCAL_KEY, this.data);
+  }
+
+  /** عدّادات الأسبوع الحالي؛ تبدأ من الصفر تلقائياً عند بداية أسبوع جديد */
+  week() {
+    const start = weekStart();
+    if (this.data.weekly?.start !== start) this.data.weekly = { start, cities: {} };
+    return this.data.weekly;
   }
 
   counts(player) {
@@ -67,6 +83,10 @@ class LocalBackend {
     return {
       totals: { hits: cities.reduce((a, c) => a + c.hits, 0), teeth: sum('teeth'), curses: sum('curses'), players: players.length },
       cities,
+      weekly: {
+        week_start: this.week().start,
+        cities: CITIES_FALLBACK.map((c) => ({ ...c, hits: this.week().cities[c.id] || 0 })).sort((a, b) => b.hits - a.hits),
+      },
       characters: defaultCharacters().map((c) => ({ ...c, ...(this.data.characters[c.id] || { hits: 0, teeth: 0, curses: 0 }) })),
       players: players.slice(0, 50),
       me: meIndex >= 0 ? { ...players[meIndex], rank: meIndex + 1 } : null,

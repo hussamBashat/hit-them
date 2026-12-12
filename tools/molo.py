@@ -18,7 +18,10 @@ async def main():
         for i in range(40):
             await pg.mouse.click(box['x']+box['width']*(0.35+0.3*((i*7)%10)/10), box['y']+box['height']*(0.2+0.3*((i*3)%10)/10)); await pg.wait_for_timeout(90)
         await ev("window.__darbha.stage.damage.molHits=499")
-        await pg.mouse.click(box['x']+box['width']*0.5, box['y']+box['height']*0.3); await pg.wait_for_timeout(1200)
+        for _ in range(6):  # قد تخطئ النقرة الهدف أو تُتجاهل أثناء الدوخة: نعيد حتى تُحتسب الضربة
+            await pg.mouse.click(box['x']+box['width']*0.5, box['y']+box['height']*0.3); await pg.wait_for_timeout(700)
+            if await ev("window.__darbha.stage.damage.mol") >= 1: break
+        await pg.wait_for_timeout(500)
         print('after 500th: mol', await ev("window.__darbha.stage.damage.mol"), 'badge', await ev("document.getElementById('eatCount').textContent"), 'disabled', await ev("document.getElementById('eatBtn').disabled"))
         await pg.wait_for_timeout(2500)
         before=await ev("JSON.stringify({z:window.__darbha.stage.damage.zones,t:window.__darbha.stage.damage.total})")

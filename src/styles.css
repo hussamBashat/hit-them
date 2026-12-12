@@ -127,6 +127,18 @@ main{flex:1;min-height:0;display:flex;flex-direction:column;padding:0 10px 10px}
 .songinfo{grid-column:1/-1;margin:0;font-size:.82rem;opacity:.9;min-height:1.2em;text-align:center}
 .action:disabled{opacity:.45;cursor:default}
 
+.seg{display:flex;gap:6px;margin:0 0 10px}
+.seg button{flex:1;min-height:38px;background:var(--plum);color:inherit;border:2px solid var(--ink);border-radius:10px;font:inherit;font-weight:700;cursor:pointer}
+.seg button[aria-selected="true"]{background:var(--sun);color:var(--ink)}
+#shareRankBtn{margin-top:10px;width:100%}
+.ach-list{list-style:none;display:grid;gap:8px;margin:10px 0 14px;max-height:55vh;overflow:auto}
+.ach-list li{display:flex;gap:10px;align-items:center;background:var(--plum);border:2px solid var(--ink);border-radius:11px;padding:8px 10px;opacity:.55}
+.ach-list li.done{opacity:1;border-color:var(--sun)}
+.ach-list .ico{font-size:1.6rem;width:2rem;text-align:center}
+.ach-list b{display:block}.ach-list small{color:var(--muted)}
+.ic.gold .badge{background:var(--sun);color:var(--ink)}
+.ic.hungry{animation:hungry 1s ease-in-out infinite}
+@keyframes hungry{50%{transform:scale(1.1);border-color:var(--mint);box-shadow:0 0 14px #7fe3b1}}
 .ic.eat{position:relative;overflow:hidden}
 .ic .badge{position:absolute;top:2px;left:4px;min-width:18px;padding:1px 4px;border-radius:9px;background:#3f8a3a;color:#fff;font:700 .7rem/1.2 var(--font-body,inherit);border:1.5px solid var(--ink)}
 .eat-bar{position:absolute;left:0;bottom:0;height:4px;width:var(--p,0%);background:#7fe38a}
